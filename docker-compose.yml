@@ -1,0 +1,56 @@
+version: '3.8'
+
+# ============================================================
+# HomeworkBot — Docker Compose
+# ============================================================
+# Ishga tushirish:
+#   1. .env faylini to'ldiring (.env.example asosida)
+#   2. docker-compose up -d --build
+# ============================================================
+
+services:
+
+  # ─── PostgreSQL Database ───────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: homeworkbot_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bot_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bot_password}
+      POSTGRES_DB: ${POSTGRES_DB:-homeworkbot}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bot_user} -d ${POSTGRES_DB:-homeworkbot}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - bot_network
+
+  # ─── Telegram Bot ──────────────────────────────────────────
+  bot:
+    build:
+      context: ./HomeworkBot
+      dockerfile: Dockerfile
+    container_name: homeworkbot_app
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-bot_user}:${POSTGRES_PASSWORD:-bot_password}@db:5432/${POSTGRES_DB:-homeworkbot}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - bot_network
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  bot_network:
+    driver: bridge
